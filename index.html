@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>С днём рождения! 🌻</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* ---------- Переворот карточек ---------- */
+        .card-flip { perspective: 1200px; }
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.9s cubic-bezier(0.4, 0.2, 0.2, 1);
+            transform-style: preserve-3d;
+        }
+        .card-flip:hover .card-inner,
+        .card-flip:focus-within .card-inner {
+            transform: rotateY(180deg);
+        }
+        .card-face {
+            position: absolute;
+            inset: 0;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            border-radius: 1.5rem;
+            overflow: hidden;
+        }
+        .card-back { transform: rotateY(180deg); }
+
+        /* ---------- Солнечные лучи в углу ---------- */
+        .sun-glow {
+            position: fixed;
+            top: -150px;
+            right: -150px;
+            width: 500px;
+            height: 500px;
+            background: radial-gradient(circle, rgba(253, 224, 71, 0.55) 0%, rgba(253, 224, 71, 0.15) 40%, transparent 70%);
+            pointer-events: none;
+            z-index: 0;
+            animation: sunPulse 6s ease-in-out infinite alternate;
+        }
+        @keyframes sunPulse {
+            from { transform: scale(1); opacity: 0.85; }
+            to   { transform: scale(1.15); opacity: 1; }
+        }
+
+        /* ---------- Сцена со свечой ---------- */
+        #candleScene {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2rem;
+            overflow: hidden;
+            background: radial-gradient(ellipse at 50% 38%, rgba(255,255,220,0.55) 0%, transparent 62%), linear-gradient(180deg, #fff3b8 0%, #ffe58a 55%, #ffd95e 100%);
+            transition: opacity 1s ease, visibility 1s ease;
+        }
+        #candleScene.hidden-scene {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        body.scene-locked {
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        .candle-wrap {
+            position: relative;
+            filter: drop-shadow(0 12px 24px rgba(20, 75, 125, 0.18)) drop-shadow(0 0 34px rgba(255, 210, 70, 0.22));
+        }
+
+        /* Пламя: тёплое, обычное, мягкое мерцание вокруг основания */
+        .flame {
+            transform-origin: 110px 118px;
+            animation: flicker 0.55s ease-in-out infinite alternate;
+        }
+        @keyframes flicker {
+            0%   { transform: scale(1, 1) rotate(-0.8deg); }
+            100% { transform: scale(1.03, 1.04) rotate(0.8deg); }
+        }
+        .flame.blown {
+            animation: blowout 0.6s ease forwards;
+            transform-origin: 110px 118px;
+        }
+        @keyframes blowout {
+            0%   { transform: scale(1); opacity: 1; }
+            40%  { transform: scale(1.15, 0.7); opacity: 0.85; }
+            100% { transform: scale(0.05, 0.05); opacity: 0; }
+        }
+
+        /* Дымок */
+        .smoke { opacity: 0; }
+        .smoke.show { animation: smokeUp 1.6s ease-out forwards; }
+        @keyframes smokeUp {
+            0%   { opacity: 0.8; transform: translateY(0) scale(0.6); }
+            100% { opacity: 0; transform: translateY(-55px) scale(1.5); }
+        }
+
+        /* Текст отсчёта */
+        .countdown-text {
+            position: relative;
+            height: 11rem;
+            width: 100%;
+            max-width: 640px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #8a4b00;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            text-align: center;
+            text-shadow: 0 0 22px rgba(255, 180, 40, 0.55);
+            line-height: 1.15;
+        }
+        .countdown-text .inner {
+            display: block;
+            animation: popIn 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+        }
+        @keyframes popIn {
+            0%   { transform: scale(0.4); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* Конфетти */
+        #confettiCanvas {
+            position: fixed;
+            inset: 0;
+            z-index: 110;
+            pointer-events: none;
+            display: none;
+        }
+
+        /* Основной контент скрыт до времени */
+        #mainContent {
+            opacity: 0;
+            transition: opacity 1.2s ease;
+        }
+        #mainContent.revealed { opacity: 1; }
+
+        body.no-scene #mainContent { opacity: 1; }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-amber-50 via-yellow-50 to-lime-50 p-6 relative overflow-x-hidden scene-locked">
+
+<!-- ================= СЦЕНА СО СВЕЧОЙ ================= -->
+<div id="candleScene">
+    <div class="candle-wrap">
+        <svg width="220" height="320" viewBox="0 0 220 320" xmlns="http://www.w3.org/2000/svg">
+            <!-- Дымок -->
+            <g class="smoke" id="smoke">
+                <circle cx="110" cy="95" r="8" fill="#cfdbe6"/>
+                <circle cx="118" cy="80" r="6" fill="#b8c7d4"/>
+                <circle cx="104" cy="66" r="5" fill="#a3b3c2"/>
+            </g>
+
+            <!-- Пламя (тёплое, обычное) -->
+            <g class="flame" id="flame">
+                <ellipse cx="110" cy="88" rx="26" ry="40" fill="rgba(255,180,40,0.28)"/>
+                <path d="M110 50
+                         C 128 78, 134 96, 122 118
+                         C 116 128, 104 128, 98 118
+                         C 86 96, 92 78, 110 50 Z"
+                      fill="url(#flameGrad)"/>
+                <path d="M110 72
+                         C 118 90, 120 102, 112 114
+                         C 108 119, 104 119, 100 114
+                         C 94 102, 98 90, 110 72 Z"
+                      fill="#fff3b0" opacity="0.95"/>
+                <defs>
+                    <linearGradient id="flameGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%"  stop-color="#ffd166"/>
+                        <stop offset="55%" stop-color="#ff9f1c"/>
+                        <stop offset="100%" stop-color="#ff6b00"/>
+                    </linearGradient>
+                </defs>
+            </g>
+
+            <!-- Фитиль -->
+            <rect x="106" y="118" width="8" height="14" rx="3" fill="#1b2b3a"/>
+
+            <!-- Тарелочка: сначала рисуем её, чтобы свеча стояла поверх -->
+            <ellipse cx="110" cy="286" rx="95" ry="18" fill="#174875" opacity="0.22"/>
+            <ellipse cx="110" cy="282" rx="95" ry="16" fill="#174875"/>
+            <ellipse cx="110" cy="278" rx="88" ry="12" fill="#dceeff"/>
+            <ellipse cx="110" cy="276" rx="78" ry="8" fill="#fff8dc"/>
+
+            <!-- Тело свечи: мягкий переход от синего к жёлтому -->
+            <rect x="70" y="130" width="80" height="150" rx="14" fill="url(#candleGrad)"/>
+            <defs>
+                <linearGradient id="candleGrad" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#2878c7"/>
+                    <stop offset="48%" stop-color="#58a9ed"/>
+                    <stop offset="100%" stop-color="#9bd5ff"/>
+                </linearGradient>
+            </defs>
+            <rect x="82" y="140" width="12" height="120" rx="6" fill="rgba(255,255,255,0.42)"/>
+        </svg>
+    </div>
+
+    <div id="countdownText" class="countdown-text text-3xl md:text-5xl"></div>
+</div>
+
+<!-- Конфетти -->
+<canvas id="confettiCanvas"></canvas>
+
+<!-- ================= ОСНОВНОЙ КОНТЕНТ ================= -->
+<div id="mainContent" class="w-full max-w-6xl mx-auto relative z-10">
+
+    <div class="sun-glow"></div>
+
+    <header class="text-center mb-12">
+        <p class="text-amber-700 text-sm md:text-base uppercase tracking-[0.4em] mb-3">
+            ☀︎ С днём рождения ☀︎
+        </p>
+        <h1 class="text-4xl md:text-6xl font-bold mb-4 bg-gradient-to-r from-amber-500 via-orange-400 to-lime-500 bg-clip-text text-transparent drop-shadow-sm">
+            Свети ярко, как солнце
+        </h1>
+        <p class="text-amber-800/80 text-lg md:text-xl max-w-2xl mx-auto">
+            Наведи курсор / нажми на любую карточку 💛
+        </p>
+    </header>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
+
+        <!-- Карточка 1 утиль -->
+        <div class="card-flip h-72 md:h-80 cursor-pointer" tabindex="0">
+            <div class="card-inner">
+                <div class="card-face shadow-xl shadow-amber-200/60 ring-1 ring-amber-100">
+                    <img src="https://i.pinimg.com/1200x/55/a2/59/55a259ef532af3ab3eafb1a1e0e57067.jpg" alt="Тёплый закат" class="w-full h-full object-cover">
+                </div>
+                <div class="card-back card-face bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center p-6 shadow-xl">
+                    <p class="text-white text-xl font-semibold text-center leading-relaxed">
+                        С днём рождения, солнце ☀️<br>
+                        <span class="text-base font-normal opacity-90">Пусть эта жизнь будет по-настоящему тёплой</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Карточка 2 -->
+        <div class="card-flip h-72 md:h-80 cursor-pointer" tabindex="0">
+            <div class="card-inner">
+                <div class="card-face shadow-xl shadow-amber-200/60 ring-1 ring-amber-100">
+                    <img src="https://images.unsplash.com/photo-1518495973542-4542c06a5843?w=800&q=80" alt="Свет сквозь листья" class="w-full h-full object-cover">
+                </div>
+                <div class="card-back card-face bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center p-6 shadow-xl">
+                    <p class="text-white text-xl font-semibold text-center leading-relaxed">
+                        Кхе-кхе 😅<br>
+                        <span class="text-base font-normal opacity-90">Желаю не чувствовать боли в спине</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Карточка 3 -->
+        <div class="card-flip h-72 md:h-80 cursor-pointer" tabindex="0">
+            <div class="card-inner">
+                <div class="card-face shadow-xl shadow-amber-200/60 ring-1 ring-amber-100">
+                    <img src="https://i.pinimg.com/736x/dc/2f/9f/dc2f9fc0122a216266feedb6e792639f.jpg" alt="Поле на закате" class="w-full h-full object-cover">
+                </div>
+                <div class="card-back card-face bg-gradient-to-br from-yellow-500 to-lime-500 flex items-center justify-center p-6 shadow-xl">
+                    <p class="text-white text-xl font-semibold text-center leading-relaxed">
+                        Мирного неба над головой и спокойствия<br>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Карточка 4 -->
+        <div class="card-flip h-72 md:h-80 cursor-pointer" tabindex="0">
+            <div class="card-inner">
+                <div class="card-face shadow-xl shadow-amber-200/60 ring-1 ring-amber-100">
+                    <img src="https://images.unsplash.com/photo-1470509037663-253afd7f0f51?w=800&q=80" alt="Подсолнух" class="w-full h-full object-cover">
+                </div>
+                <div class="card-back card-face bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center p-6 shadow-xl">
+                    <p class="text-white text-xl font-semibold text-center leading-relaxed">
+                        Дорогий соняшничок 🌻<br>
+                        <span class="text-base font-normal opacity-90">Будь все таким же ніжним і теплим</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Карточка 5 -->
+        <div class="card-flip h-72 md:h-80 cursor-pointer" tabindex="0">
+            <div class="card-inner">
+                <div class="card-face shadow-xl shadow-amber-200/60 ring-1 ring-amber-100">
+                    <img src="https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=800&q=80" alt="Тёплый свет" class="w-full h-full object-cover">
+                </div>
+                <div class="card-back card-face bg-gradient-to-br from-orange-400 to-rose-400 flex items-center justify-center p-6 shadow-xl">
+                    <p class="text-white text-xl font-semibold text-center leading-relaxed">
+                        Пусть каждый день начинается с улыбки<br>
+                        <span class="text-base font-normal opacity-90">И заканчивается спокойным «всё хорошо»</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Карточка 6 -->
+        <div class="card-flip h-72 md:h-80 cursor-pointer" tabindex="0">
+            <div class="card-inner">
+                <div class="card-face shadow-xl shadow-amber-200/60 ring-1 ring-amber-100">
+                    <img src="https://i.pinimg.com/736x/0b/1a/4b/0b1a4b34321637721b0f6c66e1e2132d.jpg" alt="Солнечные лучи" class="w-full h-full object-cover">
+                </div>
+                <div class="card-back card-face bg-gradient-to-br from-yellow-400 to-amber-500 flex items-center justify-center p-6 shadow-xl">
+                    <p class="text-white text-xl font-semibold text-center leading-relaxed">
+                        Пусть солнце тебя согревает ещё очень-очень долго ☀️
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Карточка 7: утиль -->
+        <div class="card-flip h-72 md:h-80 cursor-pointer" tabindex="0">
+            <div class="card-inner">
+                <div class="card-face shadow-xl shadow-amber-200/60 ring-1 ring-amber-100">
+                    <img src="https://i.pinimg.com/736x/bf/8e/47/bf8e475316ec21ed5f36277bf2b5eb7e.jpg" alt="Улыбка" class="w-full h-full object-cover">
+                </div>
+                <div class="card-back card-face bg-gradient-to-br from-amber-500 to-yellow-600 flex items-center justify-center p-6 shadow-xl">
+                    <p class="text-white text-xl font-semibold text-center leading-relaxed">
+                        Ты — причина чьей-то улыбки 🙂<br>
+                        <span class="text-base font-normal opacity-90">не забывай об этом</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Карточка 8 -->
+        <div class="card-flip h-72 md:h-80 cursor-pointer" tabindex="0">
+            <div class="card-inner">
+                <div class="card-face shadow-xl shadow-amber-200/60 ring-1 ring-amber-100">
+                    <img src="https://images.unsplash.com/photo-1465146344425-f00d5f5c8f07?w=800&q=80" alt="Трава и цветы" class="w-full h-full object-cover">
+                </div>
+                <div class="card-back card-face bg-gradient-to-br from-green-500 to-emerald-600 flex items-center justify-center p-6 shadow-xl">
+                    <p class="text-white text-xl font-semibold text-center leading-relaxed">
+                        Пусть сбудется даже то, о чём ты молчишь ✨<br>
+                        <span class="text-base font-normal opacity-90">Я в это искренне верю</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Карточка 9: украинская, люблю тебе -->
+        <div class="card-flip h-72 md:h-80 cursor-pointer" tabindex="0">
+            <div class="card-inner">
+                <div class="card-face shadow-xl shadow-amber-200/60 ring-1 ring-amber-100">
+                    <img src="https://i.pinimg.com/736x/0c/32/e6/0c32e624a5095e664bbce203b295a779.jpg" alt="Сердечко" class="w-full h-full object-cover">
+                </div>
+                <div class="card-back card-face bg-gradient-to-br from-rose-400 to-pink-500 flex items-center justify-center p-6 shadow-xl">
+                    <p class="text-white text-xl font-semibold text-center leading-relaxed">
+                        З днем народження, рідненький ❤️<br>
+                        <span class="text-base font-normal opacity-90">Люблю тебе</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <p class="text-center text-amber-800/80 mt-14 text-lg md:text-xl italic">
+        Ты — целое лето. И даже больше
+    </p>
+
+
+    <!-- ================= МУЗЫКАЛЬНЫЙ УГОЛОК ================= -->
+    <section class="mt-20 mb-10 max-w-3xl mx-auto text-center">
+
+        <p class="text-amber-600 uppercase tracking-[0.3em] text-xs mb-3">
+            немного музыки
+        </p>
+
+        <h2 class="text-3xl md:text-4xl font-bold text-amber-800 mb-3">
+            Для настроения
+        </h2>
+
+        <p class="text-amber-700/80 mb-8">
+            Пусть сегодня звучит что-нибудь хорошее 💛
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+
+            <a href="https://music.youtube.com/watch?v=Y2Ro5JI7ztg&si=AdyQuwTuIX86Qz8s&drli=1"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="group block bg-white/70 hover:bg-white rounded-3xl p-6 shadow-lg shadow-amber-200/50 border border-amber-100 transition-all duration-300 hover:-translate-y-1">
+
+                <p class="text-amber-500 text-xs uppercase tracking-widest mb-2">
+                    Алла Пугачёва
+                </p>
+
+                <h3 class="text-xl font-bold text-amber-900 mb-4">
+                    А знаешь, всё ещё будет
+                </h3>
+
+
+                <span class="inline-flex items-center justify-center w-10 h-10 bg-amber-400 text-white rounded-full shadow-sm transition-all duration-300 group-hover:bg-amber-500 group-hover:scale-105">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="white">
+                        <path d="M8 5.5C8 4.7 8.9 4.2 9.6 4.7L19 11.2C19.7 11.7 19.7 12.3 19 12.8L9.6 19.3C8.9 19.8 8 19.3 8 18.5V5.5Z"/>
+                    </svg>
+                </span>
+            </a>
+
+            <a href="https://music.youtube.com/watch?v=dh9452ojGm0&si=zZVEh28cMRn6edyZ&drli=1"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="group block bg-white/70 hover:bg-white rounded-3xl p-6 shadow-lg shadow-amber-200/50 border border-amber-100 transition-all duration-300 hover:-translate-y-1">
+
+                <p class="text-amber-500 text-xs uppercase tracking-widest mb-2">
+                    Алла Пугачёва
+                </p>
+
+                <h3 class="text-xl font-bold text-amber-900 mb-4">
+                    Позови меня с собой
+                </h3>
+
+
+                <span class="inline-flex items-center justify-center w-10 h-10 bg-amber-400 text-white rounded-full shadow-sm transition-all duration-300 group-hover:bg-amber-500 group-hover:scale-105">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="white">
+                        <path d="M8 5.5C8 4.7 8.9 4.2 9.6 4.7L19 11.2C19.7 11.7 19.7 12.3 19 12.8L9.6 19.3C8.9 19.8 8 19.3 8 18.5V5.5Z"/>
+                    </svg>
+                </span>
+            </a>
+
+            <a href="https://youtu.be/DFzlWkTc-nA?si=GFvzAgAMeEqetN8c"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="group block bg-white/70 hover:bg-white rounded-3xl p-6 shadow-lg shadow-amber-200/50 border border-amber-100 transition-all duration-300 hover:-translate-y-1">
+
+                <p class="text-amber-500 text-xs uppercase tracking-widest mb-2">
+                    Яремчук, Зiнкевич, Iвасюк
+                </p>
+
+                <h3 class="text-xl font-bold text-amber-900 mb-4">
+                    Червона рута
+                </h3>
+
+
+                <span class="inline-flex items-center justify-center w-10 h-10 bg-amber-400 text-white rounded-full shadow-sm transition-all duration-300 group-hover:bg-amber-500 group-hover:scale-105">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="white">
+                        <path d="M8 5.5C8 4.7 8.9 4.2 9.6 4.7L19 11.2C19.7 11.7 19.7 12.3 19 12.8L9.6 19.3C8.9 19.8 8 19.3 8 18.5V5.5Z"/>
+                    </svg>
+                </span>
+            </a>
+
+            <a href="https://music.youtube.com/watch?v=XKUqkLmLkOs&si=fPlsWXnFhIXsL9n1&drli=1"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="group block bg-white/70 hover:bg-white rounded-3xl p-6 shadow-lg shadow-amber-200/50 border border-amber-100 transition-all duration-300 hover:-translate-y-1">
+
+                <p class="text-amber-500 text-xs uppercase tracking-widest mb-2">
+                    Служебный роман
+                </p>
+
+                <h3 class="text-xl font-bold text-amber-900 mb-4">
+                    В моей душе покоя нет
+                </h3>
+
+                <span class="inline-flex items-center justify-center w-10 h-10 bg-amber-400 text-white rounded-full shadow-sm transition-all duration-300 group-hover:bg-amber-500 group-hover:scale-105">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="white">
+                        <path d="M8 5.5C8 4.7 8.9 4.2 9.6 4.7L19 11.2C19.7 11.7 19.7 12.3 19 12.8L9.6 19.3C8.9 19.8 8 19.3 8 18.5V5.5Z"/>
+                    </svg>
+                </span>
+            </a>
+
+            <a href="https://music.youtube.com/watch?v=VoG7Pk97JFA&si=pxtd9fUZSvcbeX5b&drli=1"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="group block bg-white/70 hover:bg-white rounded-3xl p-6 shadow-lg shadow-amber-200/50 border border-amber-100 transition-all duration-300 hover:-translate-y-1">
+
+                <p class="text-amber-500 text-xs uppercase tracking-widest mb-2">
+                    ВИА "Ялла"
+                </p>
+
+                <h3 class="text-xl font-bold text-amber-900 mb-4">
+                    Три колодца
+                </h3>
+
+                <span class="inline-flex items-center justify-center w-10 h-10 bg-amber-400 text-white rounded-full shadow-sm transition-all duration-300 group-hover:bg-amber-500 group-hover:scale-105">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="white">
+                        <path d="M8 5.5C8 4.7 8.9 4.2 9.6 4.7L19 11.2C19.7 11.7 19.7 12.3 19 12.8L9.6 19.3C8.9 19.8 8 19.3 8 18.5V5.5Z"/>
+                    </svg>
+                </span>
+            </a>
+
+            <a href="https://music.youtube.com/watch?v=9ABfAuLrukM&si=sCzm7uOQVb3754mc&drli=1"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="group block bg-white/70 hover:bg-white rounded-3xl p-6 shadow-lg shadow-amber-200/50 border border-amber-100 transition-all duration-300 hover:-translate-y-1">
+
+                <p class="text-amber-500 text-xs uppercase tracking-widest mb-2">
+                    Игорь Тальков
+                </p>
+
+                <h3 class="text-xl font-bold text-amber-900 mb-4">
+                    Чистые пруды
+                </h3>
+
+                <span class="inline-flex items-center justify-center w-10 h-10 bg-amber-400 text-white rounded-full shadow-sm transition-all duration-300 group-hover:bg-amber-500 group-hover:scale-105">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="white">
+                        <path d="M8 5.5C8 4.7 8.9 4.2 9.6 4.7L19 11.2C19.7 11.7 19.7 12.3 19 12.8L9.6 19.3C8.9 19.8 8 19.3 8 18.5V5.5Z"/>
+                    </svg>
+                </span>
+            </a>
+
+        </div>
+
+        <p class="text-amber-700/70 italic mt-8 text-sm">
+            Для маленьких радостей и больших чувств
+        </p>
+
+    </section>
+
+
+</div>
+
+<script>
+    /* ============================================================
+       МЕТКА: нужна ли часть со свечой?
+       ============================================================ */
+    const SHOW_CANDLE_SCENE = true;
+
+    /* ============================================================
+       КОНФЕТТИ — мелкие загнутые бумажки
+       ============================================================ */
+    const confettiCanvas = document.getElementById('confettiCanvas');
+    const cctx = confettiCanvas.getContext('2d');
+    let confettiParticles = [];
+    let confettiRAF = null;
+
+    function resizeConfetti() {
+        confettiCanvas.width = window.innerWidth;
+        confettiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeConfetti);
+
+    const CONFETTI_COLORS = ['#ffb703','#fb8500','#ff5400','#ffd166','#8ecae6','#219ebc','#90be6d','#f9c74f','#f94144','#c77dff','#ff8fab'];
+
+    function startConfetti() {
+        resizeConfetti();
+        confettiCanvas.style.display = 'block';
+        confettiParticles = [];
+
+        const total = 240;
+        for (let i = 0; i < total; i++) {
+            confettiParticles.push({
+                x: Math.random() * confettiCanvas.width,
+                y: -20 - Math.random() * confettiCanvas.height,
+                w: 3 + Math.random() * 4,
+                h: 5 + Math.random() * 6,
+                color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+                vy: 1.5 + Math.random() * 3,
+                vx: -1 + Math.random() * 2,
+                rot: Math.random() * Math.PI * 2,
+                vrot: -0.15 + Math.random() * 0.3,
+                sway: Math.random() * Math.PI * 2,
+                swayAmp: 0.6 + Math.random() * 1.2,
+                curve: (Math.random() * 0.6 + 0.3) * (Math.random() > 0.5 ? 1 : -1)
+            });
+        }
+
+        if (confettiRAF) cancelAnimationFrame(confettiRAF);
+        loopConfetti();
+    }
+
+    function stopConfetti() {
+        if (confettiRAF) {
+            cancelAnimationFrame(confettiRAF);
+            confettiRAF = null;
+        }
+        confettiParticles = [];
+        cctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        confettiCanvas.style.display = 'none';
+    }
+
+    function drawPaper(p) {
+        const w = p.w, h = p.h, c = p.curve;
+        cctx.beginPath();
+        cctx.moveTo(-w/2, -h/2);
+        cctx.bezierCurveTo(-w/2 + c*w, 0, -w/2 + c*w, 0, -w/2, h/2);
+        cctx.lineTo( w/2,  h/2);
+        cctx.bezierCurveTo( w/2 - c*w, 0,  w/2 - c*w, 0,  w/2, -h/2);
+        cctx.closePath();
+
+        cctx.fillStyle = p.color;
+        cctx.fill();
+
+        cctx.globalAlpha = 0.25;
+        cctx.fillStyle = '#000';
+        cctx.beginPath();
+        cctx.moveTo(-w/2, -h/2);
+        cctx.bezierCurveTo(-w/2 + c*w, 0, -w/2 + c*w, 0, -w/2, h/2);
+        cctx.lineTo(0, h/2);
+        cctx.lineTo(0, -h/2);
+        cctx.closePath();
+        cctx.fill();
+        cctx.globalAlpha = 1;
+    }
+
+    function loopConfetti() {
+        cctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+        let alive = 0;
+        for (const p of confettiParticles) {
+            p.sway += 0.06;
+            p.x += p.vx + Math.sin(p.sway) * p.swayAmp;
+            p.y += p.vy;
+            p.rot += p.vrot;
+
+            if (p.y < confettiCanvas.height + 30) alive++;
+
+            cctx.save();
+            cctx.translate(p.x, p.y);
+            cctx.rotate(p.rot);
+            drawPaper(p);
+            cctx.restore();
+        }
+
+        if (alive > 0) {
+            confettiRAF = requestAnimationFrame(loopConfetti);
+        } else {
+            confettiRAF = null;
+            cctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            confettiCanvas.style.display = 'none';
+        }
+    }
+
+    /* ============================================================
+       СЦЕНАРИЙ СО СВЕЧОЙ
+       ============================================================ */
+    const candleScene  = document.getElementById('candleScene');
+    const countdownText = document.getElementById('countdownText');
+    const flame = document.getElementById('flame');
+    const smoke = document.getElementById('smoke');
+    const mainContent = document.getElementById('mainContent');
+
+    const sleep = (ms) => new Promise(res => setTimeout(res, ms));
+
+    function showText(html) {
+        countdownText.innerHTML = `<span class="inner">${html}</span>`;
+    }
+
+    async function runCountdown(prefix) {
+        for (let n = 3; n >= 1; n--) {
+            showText(`${prefix}<br><span class="text-6xl md:text-8xl">${n}</span>`);
+            await sleep(1000);
+        }
+    }
+
+    async function runScene() {
+        showText('Подуй через…');
+        await sleep(1200);
+        await runCountdown('Подуй через…');
+
+        showText('Ну давай усерднее, чего ты?');
+        await sleep(1600);
+
+        await runCountdown('');
+
+        showText('Фух!');
+        flame.classList.add('blown');
+        smoke.classList.add('show');
+        await sleep(450);
+
+        startConfetti();
+
+        await sleep(5000);
+
+        stopConfetti();
+
+        candleScene.classList.add('hidden-scene');
+        mainContent.classList.add('revealed');
+        document.body.classList.remove('scene-locked');
+
+        setTimeout(() => candleScene.remove(), 1200);
+    }
+
+    window.addEventListener('load', () => {
+        if (SHOW_CANDLE_SCENE) {
+            document.body.classList.add('scene-locked');
+            setTimeout(runScene, 400);
+        } else {
+            candleScene.remove();
+            confettiCanvas.remove();
+            document.body.classList.remove('scene-locked');
+            document.body.classList.add('no-scene');
+            mainContent.classList.add('revealed');
+        }
+    });
+</script>
+
+</body>
+</html>
